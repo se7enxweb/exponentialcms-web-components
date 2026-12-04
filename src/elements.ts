@@ -67,9 +67,25 @@ export interface ExpImageElement extends HTMLElement {
 
 const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
+/** Marks the element classes of this package (shared across copies of it), so a second define is recognized. */
+const ELEMENT_KIND = Symbol.for('exponentialcms.web-components.kind');
+
 /**
- * Registers <exp-node>, <exp-richtext> and <exp-image> (or with another prefix). An element name that is taken already
- * is left as it is, so calling it twice does no harm. Returns the element names.
+ * A property set on the element before its class was defined is an own property that hides the class's accessor:
+ * take it off and set it again through the accessor (the "lazy property" pattern).
+ */
+function upgradeProperty(element: HTMLElement, name: string): void {
+  if (Object.prototype.hasOwnProperty.call(element, name)) {
+    const value: unknown = (element as unknown as Record<string, unknown>)[name];
+    Reflect.deleteProperty(element, name);
+    (element as unknown as Record<string, unknown>)[name] = value;
+  }
+}
+
+/**
+ * Registers <exp-node>, <exp-richtext> and <exp-image> (or with another prefix). Calling it again is a no-op: the
+ * elements of the first call stay, with their client. A name taken by another element class throws, and nothing is
+ * defined then. Returns the element names.
  *
  *   import { createClient } from '@exponentialcms/client';
  *   defineExponentialElements({ client: createClient({ url: 'https://www.example.com' }), resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined) });
@@ -154,8 +170,10 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
       }
       const value = this.getAttribute(given[0] ?? '') ?? '';
       if (given[0] === 'node-id') {
-        if (!/^\d{1,15}$/.test(value)) throw new TypeError('node-id is a number');
-        return { id: Number(value) };
+        const number = /^\d{1,10}$/.test(value) ? Number(value) : 0;
+        // a GraphQL Int is 32 bits
+        if (number < 1 || number > 2147483647) throw new TypeError('node-id is a number from 1 to 2147483647');
+        return { id: number };
       }
       return given[0] === 'url-alias' ? { urlAlias: value } : { remoteId: value };
     }
@@ -182,6 +200,10 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
       } catch (error) {
         if (id !== this.#sequence) return;
         this.#controller = null;
+        // nothing of an earlier node stays on the page next to the error
+        this.#node = null;
+        this.#cacheTags = [];
+        this.#render();
         this.setAttribute('data-state', 'error');
         this.dispatchEvent(new EventClass<ExpErrorDetail>('exp-error', { detail: { error }, bubbles: true }));
       }
@@ -201,101 +223,123 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
     }
   }
 
+  // The state of <exp-richtext> and <exp-image> lives outside the instances (not in #private fields): a setter can
+  // run while an element is upgraded, before the fields of its class exist (DOM emulations re-apply properties then).
+  const texts = new WeakMap<HTMLElement, { xml: string | null; document: RichTextDocument | null; root: ShadowRoot | null }>();
+  const textOf = (element: HTMLElement) => {
+    let state = texts.get(element);
+    if (!state) texts.set(element, (state = { xml: null, document: null, root: null }));
+    return state;
+  };
+  const renderText = (element: HTMLElement): void => {
+    if (!element.isConnected) return;
+    const state = textOf(element);
+    // once there is a shadow root, it stays the place of the content
+    if (!state.root && element.hasAttribute('shadow')) {
+      state.root = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
+      element.innerHTML = '';
+    }
+    const target: Element | ShadowRoot = state.root ?? element;
+    // toHtml() escapes every text and attribute and keeps safe links only: its output is safe as HTML
+    target.innerHTML = toHtml(state.document ?? parseRichText(state.xml ?? element.getAttribute('xml')), render);
+  };
+
   class RichTextElement extends win.HTMLElement implements ExpRichTextElement {
     static get observedAttributes(): string[] {
       return ['xml', 'shadow'];
     }
 
-    #xml: string | null = null;
-    #document: RichTextDocument | null = null;
-
     get xml(): string | null {
-      return this.#xml ?? this.getAttribute('xml');
+      return textOf(this).xml ?? this.getAttribute('xml');
     }
 
     set xml(value: string | null) {
-      this.#xml = value;
-      this.#document = null;
-      this.#render();
+      const state = textOf(this);
+      state.xml = value;
+      state.document = null;
+      renderText(this);
     }
 
     get document(): RichTextDocument | null {
-      return this.#document;
+      return textOf(this).document;
     }
 
     set document(value: RichTextDocument | null) {
-      this.#document = value;
-      this.#render();
+      textOf(this).document = value;
+      renderText(this);
     }
 
     connectedCallback(): void {
-      this.#render();
+      upgradeProperty(this, 'xml');
+      upgradeProperty(this, 'document');
+      renderText(this);
     }
 
     attributeChangedCallback(): void {
-      this.#render();
-    }
-
-    #render(): void {
-      if (!this.isConnected) return;
-      const target: Element | ShadowRoot = this.hasAttribute('shadow') ? (this.shadowRoot ?? this.attachShadow({ mode: 'open' })) : this;
-      // toHtml() escapes every text and attribute and keeps safe links only: its output is safe as HTML
-      target.innerHTML = toHtml(this.#document ?? parseRichText(this.xml), render);
+      renderText(this);
     }
   }
+
+  const images = new WeakMap<HTMLElement, ImageValueLike | null>();
+  const renderImage = (element: HTMLElement): void => {
+    if (!element.isConnected) return;
+    while (element.firstChild) element.removeChild(element.firstChild);
+    const aliases = (element.getAttribute('srcset-aliases') ?? '').split(/[\s,]+/).filter(Boolean);
+    const extra: { srcSetAliases: string[]; sizes?: string; alt?: string } = { srcSetAliases: aliases };
+    const sizes = element.getAttribute('sizes');
+    const alt = element.getAttribute('alt');
+    if (sizes) extra.sizes = sizes;
+    if (alt !== null) extra.alt = alt;
+    const attributes = imageAttributes(images.get(element), element.getAttribute('alias') ?? '', extra);
+    if (!attributes) return;
+    const img = element.ownerDocument.createElement('img');
+    for (const [name, value] of Object.entries(attributes)) {
+      img.setAttribute(name, String(value));
+    }
+    img.setAttribute('loading', element.getAttribute('loading') === 'eager' ? 'eager' : 'lazy');
+    img.setAttribute('decoding', 'async');
+    element.appendChild(img);
+  };
 
   class ImageElement extends win.HTMLElement implements ExpImageElement {
     static get observedAttributes(): string[] {
       return ['alias', 'srcset-aliases', 'sizes', 'alt', 'loading'];
     }
 
-    #image: ImageValueLike | null = null;
-
     get image(): ImageValueLike | null {
-      return this.#image;
+      return images.get(this) ?? null;
     }
 
     set image(value: ImageValueLike | null) {
-      this.#image = value;
-      this.#render();
+      images.set(this, value);
+      renderImage(this);
     }
 
     connectedCallback(): void {
-      this.#render();
+      upgradeProperty(this, 'image');
+      renderImage(this);
     }
 
     attributeChangedCallback(): void {
-      this.#render();
-    }
-
-    #render(): void {
-      if (!this.isConnected) return;
-      while (this.firstChild) this.removeChild(this.firstChild);
-      const aliases = (this.getAttribute('srcset-aliases') ?? '').split(/[\s,]+/).filter(Boolean);
-      const extra: { srcSetAliases: string[]; sizes?: string; alt?: string } = { srcSetAliases: aliases };
-      const sizes = this.getAttribute('sizes');
-      const alt = this.getAttribute('alt');
-      if (sizes) extra.sizes = sizes;
-      if (alt !== null) extra.alt = alt;
-      const attributes = imageAttributes(this.#image, this.getAttribute('alias') ?? '', extra);
-      if (!attributes) return;
-      const img = this.ownerDocument.createElement('img');
-      for (const [name, value] of Object.entries(attributes)) {
-        img.setAttribute(name, String(value));
-      }
-      img.setAttribute('loading', this.getAttribute('loading') === 'eager' ? 'eager' : 'lazy');
-      img.setAttribute('decoding', 'async');
-      this.appendChild(img);
+      renderImage(this);
     }
   }
 
-  const define = (name: string, element: CustomElementConstructor): void => {
-    if (!win.customElements.get(name)) {
-      win.customElements.define(name, element);
-    }
-  };
-  define(names.node, NodeElement);
-  define(names.richtext, RichTextElement);
-  define(names.image, ImageElement);
+  // every name is checked before any is defined: a conflict leaves the registry as it was
+  const plan: [string, string, CustomElementConstructor][] = [
+    [names.node, 'node', NodeElement],
+    [names.richtext, 'richtext', RichTextElement],
+    [names.image, 'image', ImageElement],
+  ];
+  const todo = plan.filter(([name, kind]) => {
+    const existing = win.customElements.get(name) as (CustomElementConstructor & { [ELEMENT_KIND]?: string }) | undefined;
+    if (!existing) return true;
+    if (existing[ELEMENT_KIND] === kind) return false;
+    throw new Error(`<${name}> is defined already by another element class: choose another prefix`);
+  });
+  for (const [name, kind, element] of todo) {
+    Object.defineProperty(element, ELEMENT_KIND, { value: kind });
+    win.customElements.define(name, element);
+  }
   return names;
 }

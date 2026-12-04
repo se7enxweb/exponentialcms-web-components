@@ -16,7 +16,8 @@ defineExponentialElements({
 ```
 
 - The client is anonymous: the page is public, and so would be any key in it.
-- Calling `defineExponentialElements()` again (two bundles on one page) leaves the elements of the first call; use
+- Calling `defineExponentialElements()` again (two bundles on one page) leaves the elements of the first call, with
+  their client. A name that another element class holds throws, and nothing is defined then; use
   another `prefix` for a second site or siteaccess.
 - `window` is for a DOM of your own (tests with linkedom or happy-dom, an iframe).
 - Importing the module touches no DOM; nothing happens before `defineExponentialElements()`.
@@ -33,9 +34,12 @@ defineExponentialElements({
 </exp-node>
 ```
 
-- Find the node with exactly one of `node-id`, `url-alias` or `remote-id`. `url-alias=""` is the root of the siteaccess.
+- Find the node with exactly one of `node-id` (1 to 2147483647, a GraphQL Int), `url-alias` or `remote-id`.
+  `url-alias=""` is the root of the siteaccess.
 - `fields` adds to the fixed selection (`id name url remoteId classIdentifier`). It is checked before it is sent: braces
   must balance, and comments, block strings and operations are refused. Every value travels as a GraphQL variable.
+  The check keeps the query well-formed, not harmless: `fields` belongs in your own markup, never in HTML that comes
+  from visitors or editors.
 - Several attributes changed at once make one request. A change aborts the request on its way; removing the element
   does too.
 - The first `<template>` child is cloned, its `[data-exp-field]` elements get the text of the values, and the clone is

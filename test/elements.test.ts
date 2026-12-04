@@ -209,3 +209,80 @@ test('defining twice is harmless; a bad prefix is refused; a prefix renames the 
   assert.ok(window.customElements.get('my-site-node'));
   assert.throws(() => defineExponentialElements({ client, window: {} as WindowLike }), /No custom elements/);
 });
+
+test('properties set before the elements were defined are applied on upgrade', () => {
+  const { window, document } = dom();
+  const text = document.createElement('exp-richtext') as ExpRichTextElement;
+  const image = document.createElement('exp-image') as ExpImageElement;
+  image.setAttribute('alias', 'small');
+  document.body.append(text, image);
+  text.xml = '<section><paragraph>early</paragraph></section>';
+  image.image = { alt: 'x', variations: [{ alias: 'small', url: '/s.jpg', width: 10, height: 10 }] };
+  defineExponentialElements({ client: manualClient().client, window });
+  assert.equal(text.innerHTML, '<p>early</p>');
+  assert.equal(text.xml, '<section><paragraph>early</paragraph></section>', 'the accessor of the class serves it now');
+  assert.equal(image.querySelector('img')?.getAttribute('src'), '/s.jpg');
+  const tree = document.createElement('exp-richtext') as ExpRichTextElement;
+  tree.document = { type: 'document', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'tree' }] }] };
+  document.body.appendChild(tree);
+  assert.equal(tree.innerHTML, '<p>tree</p>');
+});
+
+test('a name taken by another class is refused, and nothing is defined then', () => {
+  const { window } = dom();
+  window.customElements.define('exp-image', class extends window.HTMLElement {});
+  assert.throws(() => defineExponentialElements({ client: manualClient().client, window }), /<exp-image> is defined already by another element class/);
+  assert.equal(window.customElements.get('exp-node'), undefined);
+});
+
+test('node-id must fit a GraphQL Int', async () => {
+  const { window, document } = dom();
+  const { client, calls } = manualClient();
+  defineExponentialElements({ client, window });
+  const errors: string[] = [];
+  for (const id of ['0', '2147483648', '99999999999', '2147483647']) {
+    const el = document.createElement('exp-node');
+    el.setAttribute('node-id', id);
+    el.addEventListener('exp-error', (e) => errors.push(String((e as CustomEvent<{ error: unknown }>).detail.error)));
+    document.body.appendChild(el);
+  }
+  await tick();
+  assert.equal(errors.length, 3);
+  assert.match(errors[0] ?? '', /1 to 2147483647/);
+  assert.deepEqual(calls.map((c) => c.variables), [{ nodeId: 2147483647 }]);
+});
+
+test('an error clears the template rendered for an earlier node', async () => {
+  const { window, document } = dom();
+  const { client, calls } = manualClient();
+  defineExponentialElements({ client, window });
+  const el = document.createElement('exp-node') as ExpNodeElement;
+  el.setAttribute('node-id', '2');
+  el.innerHTML = '<template><h2 data-exp-field="name"></h2></template>';
+  document.body.appendChild(el);
+  await tick();
+  calls[0]?.resolve({ node: { name: 'Two' } });
+  await tick();
+  assert.equal(el.querySelector('h2')?.textContent, 'Two');
+  el.setAttribute('node-id', '3');
+  await tick();
+  calls[1]?.reject(new Error('down'));
+  await tick();
+  assert.equal(el.querySelector('h2'), null);
+  assert.equal(el.node, null);
+  assert.deepEqual(el.cacheTags, []);
+  assert.equal(el.getAttribute('data-state'), 'error');
+});
+
+test('<exp-richtext> keeps rendering into its shadow root once it has one', () => {
+  const { window, document } = dom();
+  defineExponentialElements({ client: manualClient().client, window });
+  const el = document.createElement('exp-richtext') as ExpRichTextElement;
+  el.setAttribute('shadow', '');
+  document.body.appendChild(el);
+  el.xml = '<section><paragraph>one</paragraph></section>';
+  el.removeAttribute('shadow');
+  el.xml = '<section><paragraph>two</paragraph></section>';
+  assert.equal(el.shadowRoot?.innerHTML, '<p>two</p>');
+  assert.equal(el.innerHTML, '');
+});

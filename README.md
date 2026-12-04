@@ -43,19 +43,21 @@ npm install @exponentialcms/client @exponentialcms/query @exponentialcms/richtex
 
 | Element | Attributes | Properties | Events |
 |---|---|---|---|
-| `<exp-node>` | exactly one of `node-id`, `url-alias` (`""` is the root), `remote-id`; `language`; `fields` (more fields, checked) | `node`, `cacheTags`, `reload()` | `exp-load` (`detail: { node, cacheTags }`), `exp-error` (`detail: { error }`) |
+| `<exp-node>` | exactly one of `node-id` (1 to 2147483647), `url-alias` (`""` is the root), `remote-id`; `language`; `fields` (more fields, checked) | `node`, `cacheTags`, `reload()` | `exp-load` (`detail: { node, cacheTags }`), `exp-error` (`detail: { error }`) |
 | `<exp-richtext>` | `xml`, `shadow` (render into an open shadow root) | `xml`, `document` | |
 | `<exp-image>` | `alias`, `srcset-aliases` (space or comma separated), `sizes`, `alt`, `loading` | `image` | |
 
 `<exp-node>` always asks for `id name url remoteId classIdentifier` (`NODE_SELECTION`). It clones its first `<template>`
 child, sets the text of every element with `data-exp-field="<path>"` (dot paths: `owner.name`) and appends the result;
-a later answer replaces it. Its `data-state` attribute is `loading`, `loaded`, `missing` or `error`, for your CSS.
+a later answer replaces it, and an error removes it. Its `data-state` attribute is `loading`, `loaded`, `missing` or
+`error`, for your CSS. Properties (`xml`, `document`, `image`) set before `defineExponentialElements()` ran are picked
+up when the element is upgraded.
 
 ## API
 
 | Export | What it does |
 |---|---|
-| `defineExponentialElements({ client, prefix?, resolveLink?, window? })` | registers the three elements (a name taken already is left alone) and returns their names |
+| `defineExponentialElements({ client, prefix?, resolveLink?, window? })` | registers the three elements and returns their names; a second call is a no-op, a name taken by another element class throws |
 | `fillFields(root, data)` | the template filling of `<exp-node>`: `textContent` of every `[data-exp-field]` |
 | `valueAt(data, path)` | the value at a dot path (own properties only) |
 | `NODE_SELECTION` | the fields every `<exp-node>` asks for |
@@ -65,7 +67,9 @@ a later answer replaces it. Its `data-state` attribute is `loading`, `loaded`, `
 - Values of `<exp-node>` become `textContent`, never HTML: markup in a field stays text. Only strings, numbers and
   booleans are written; inherited properties are never read.
 - The attributes become GraphQL variables; `fields` is checked with `checkSelection()` (balanced braces, no comments,
-  no operation of its own) before anything is sent.
+  no operation of its own) before anything is sent. `fields` is still a part of the query: write it into your own
+  templates, never copy it from untrusted HTML (user content, a CMS field), where it could ask for fields you did not
+  mean to show.
 - `<exp-richtext>` sets `innerHTML` to the output of `toHtml()`, which escapes every text and attribute and keeps links
   with a safe scheme only.
 - `<exp-image>` uses `imageAttributes()`: a `javascript:` or `data:` address renders nothing.
