@@ -9,16 +9,57 @@ import { checkSelection, nodeQuery, type NodeBy } from '@exponentialcms/query';
 import { parseRichText, toHtml, type RenderOptions, type RichTextDocument } from '@exponentialcms/richtext';
 import { fillFields } from './fields.js';
 
-/** What the elements use of a client: execute() (the answer with its cache tags). */
+/**
+ * What the elements use of a client: `execute()`, which returns the answer with its cache tags. An
+ * `ExponentialClient` fits; so does a stand-in in tests.
+ *
+ * @example
+ * ```ts
+ * import type { QueryClient } from '@exponentialcms/web-components';
+ *
+ * // a stand-in for tests: answers every <exp-node> with the same node
+ * const client = {
+ *   execute: async () => ({ data: { node: { id: 2, name: 'Home' } }, cacheTags: ['ez-all', 'l2'] }),
+ * } as unknown as QueryClient;
+ * ```
+ */
 export type QueryClient = Pick<ExponentialClient, 'execute'>;
 
-/** What the elements need of a window (the browser's, or one of linkedom or happy-dom). */
+/**
+ * What the elements need of a window: its `customElements` registry, its `HTMLElement` and, optionally, its
+ * `CustomEvent`. The browser's `window` fits, and so does the window of linkedom or happy-dom in tests and server code.
+ *
+ * @example
+ * ```ts
+ * import { parseHTML } from 'linkedom';
+ * import { createClient } from '@exponentialcms/client';
+ * import { defineExponentialElements, type WindowLike } from '@exponentialcms/web-components';
+ *
+ * const { window } = parseHTML('<!doctype html><html><body></body></html>');
+ * defineExponentialElements({ client: createClient({ url: 'https://www.example.com' }), window: window as unknown as WindowLike });
+ * ```
+ */
 export interface WindowLike {
   customElements: CustomElementRegistry;
   HTMLElement: typeof HTMLElement;
   CustomEvent?: typeof CustomEvent;
 }
 
+/**
+ * The options of {@link defineExponentialElements}. Only `client` is required.
+ *
+ * @example
+ * ```ts
+ * import { createClient } from '@exponentialcms/client';
+ * import type { DefineOptions } from '@exponentialcms/web-components';
+ *
+ * const options: DefineOptions = {
+ *   client: createClient({ url: 'https://www.example.com', siteaccess: 'site' }),
+ *   prefix: 'shop',                                                        // shop-node, shop-richtext, shop-image
+ *   resolveLink: (link) => (link.nodeId ? `/node/${link.nodeId}` : undefined),
+ * };
+ * ```
+ */
 export interface DefineOptions {
   /** The client of the <exp-node> elements: anonymous in the browser (an API key in a page is public). */
   client: QueryClient;
@@ -30,21 +71,68 @@ export interface DefineOptions {
   window?: WindowLike;
 }
 
-/** The fields every <exp-node> asks for; the attribute fields adds more. */
+/**
+ * The fields every `<exp-node>` asks for: `id name url remoteId classIdentifier`. The `fields` attribute adds more.
+ *
+ * @example
+ * ```ts
+ * import { NODE_SELECTION } from '@exponentialcms/web-components';
+ *
+ * NODE_SELECTION; // 'id name url remoteId classIdentifier'
+ * ```
+ */
 export const NODE_SELECTION = 'id name url remoteId classIdentifier';
 
-/** The detail of an exp-load event. */
+/**
+ * The `detail` of an `exp-load` event: the node of the answer (`null` when there is none, or the visitor may not
+ * read it) and the answer's cache tags.
+ *
+ * @example
+ * ```ts
+ * import type { ExpLoadDetail } from '@exponentialcms/web-components';
+ *
+ * document.addEventListener('exp-load', (event) => {
+ *   const { node, cacheTags } = (event as CustomEvent<ExpLoadDetail>).detail;
+ *   console.log(node?.['name'], cacheTags);
+ * });
+ * ```
+ */
 export interface ExpLoadDetail {
   node: Record<string, unknown> | null;
   cacheTags: string[];
 }
 
-/** The detail of an exp-error event. */
+/**
+ * The `detail` of an `exp-error` event: the error of the request (usually an `ExponentialError`, or a `TypeError`
+ * for invalid attributes or `fields`).
+ *
+ * @example
+ * ```ts
+ * import { ExponentialError } from '@exponentialcms/client';
+ * import type { ExpErrorDetail } from '@exponentialcms/web-components';
+ *
+ * document.addEventListener('exp-error', (event) => {
+ *   const { error } = (event as CustomEvent<ExpErrorDetail>).detail;
+ *   console.warn(error instanceof ExponentialError ? `${error.kind} ${error.requestId ?? ''}` : String(error));
+ * });
+ * ```
+ */
 export interface ExpErrorDetail {
   error: unknown;
 }
 
-/** An <exp-node> element. */
+/**
+ * An `<exp-node>` element: `node` and `cacheTags` of the latest answer, and `reload()`.
+ *
+ * @example
+ * ```ts
+ * import type { ExpNodeElement } from '@exponentialcms/web-components';
+ *
+ * const element = document.querySelector('exp-node') as ExpNodeElement | null;
+ * element?.reload();
+ * console.log(element?.node?.['name'], element?.cacheTags);
+ * ```
+ */
 export interface ExpNodeElement extends HTMLElement {
   /** The node of the latest answer (null: there is none). */
   readonly node: Record<string, unknown> | null;
@@ -54,13 +142,37 @@ export interface ExpNodeElement extends HTMLElement {
   reload(): void;
 }
 
-/** An <exp-richtext> element. */
+/**
+ * An `<exp-richtext>` element: set `xml` (the stored rich text) or `document` (a parsed tree) and it renders the
+ * safe HTML of `toHtml()`.
+ *
+ * @example
+ * ```ts
+ * import type { ExpRichTextElement } from '@exponentialcms/web-components';
+ *
+ * const element = document.querySelector('exp-richtext') as ExpRichTextElement | null;
+ * if (element) element.xml = '<section><paragraph>Hello <strong>world</strong></paragraph></section>';
+ * ```
+ */
 export interface ExpRichTextElement extends HTMLElement {
   xml: string | null;
   document: RichTextDocument | null;
 }
 
-/** An <exp-image> element. */
+/**
+ * An `<exp-image>` element: set `image` (an `Image` value with `variations`) and it renders an `<img>` of its
+ * `alias` attribute.
+ *
+ * @example
+ * ```ts
+ * import type { ExpImageElement } from '@exponentialcms/web-components';
+ *
+ * const element = document.querySelector('exp-image') as ExpImageElement | null;
+ * if (element) {
+ *   element.image = { alt: 'Harbour', variations: [{ alias: 'i480', url: '/img/harbour-480.jpg', width: 480, height: 320 }] };
+ * }
+ * ```
+ */
 export interface ExpImageElement extends HTMLElement {
   image: ImageValueLike | null;
 }
@@ -83,16 +195,26 @@ function upgradeProperty(element: HTMLElement, name: string): void {
 }
 
 /**
- * Registers <exp-node>, <exp-richtext> and <exp-image> (or with another prefix). Calling it again is a no-op: the
- * elements of the first call stay, with their client. A name taken by another element class throws, and nothing is
- * defined then. Returns the element names.
+ * Registers `<exp-node>`, `<exp-richtext>` and `<exp-image>` (or with another prefix) and returns their names.
+ * Calling it again is a no-op: the elements of the first call stay, with their client. A name taken by another
+ * element class throws, and then nothing is defined. Importing the module touches no DOM; only this call does.
  *
- *   import { createClient } from '@exponentialcms/client';
- *   defineExponentialElements({ client: createClient({ url: 'https://www.example.com' }), resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined) });
+ * @param options - See {@link DefineOptions}.
+ * @returns The element names: `{ node, richtext, image }`.
+ * @throws TypeError for an invalid prefix, or when the window has no custom elements.
+ * @throws Error when a name is defined already by another element class.
  *
- *   <exp-node url-alias="about" fields="... on ng_article { intro { xml } }">
- *     <template><h2 data-exp-field="name"></h2></template>
- *   </exp-node>
+ * @example
+ * ```ts
+ * import { createClient } from '@exponentialcms/client';
+ * import { defineExponentialElements } from '@exponentialcms/web-components';
+ *
+ * const names = defineExponentialElements({
+ *   client: createClient({ url: 'https://www.example.com', siteaccess: 'site' }),
+ *   resolveLink: (link) => (link.nodeId ? `/node/${link.nodeId}` : undefined),
+ * });
+ * // names: { node: 'exp-node', richtext: 'exp-richtext', image: 'exp-image' }
+ * ```
  */
 export function defineExponentialElements(options: DefineOptions): { node: string; richtext: string; image: string } {
   const prefix = options.prefix ?? 'exp';

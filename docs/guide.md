@@ -1,5 +1,15 @@
 # Guide: Exponential with custom elements
 
+**What this is.** A one-page tour of the three elements, from setup to events. **When to use it.** For an overview;
+each part has a deep dive: [elements.md](elements.md), [richtext.md](richtext.md), [images.md](images.md),
+[styling.md](styling.md), and every option is in [configuration.md](configuration.md).
+
+Quick example:
+
+```html
+<exp-node url-alias="about"><template><h1 data-exp-field="name"></h1></template></exp-node>
+```
+
 ## Setup
 
 Load the module once and define the elements:

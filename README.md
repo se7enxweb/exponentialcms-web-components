@@ -80,7 +80,41 @@ up when the element is upgraded.
 - A changed attribute or a removed element aborts the request on its way; a late answer is dropped.
 - The elements run in the browser: give them an anonymous client. An API key in a page is public.
 
-More in [docs/guide.md](docs/guide.md).
+More in [docs/security.md](docs/security.md) and [docs/guide.md](docs/guide.md).
+
+## Features
+
+- **`<exp-node>`**: a node by id, URL alias or remote id, in a language, with extra fields; fills your `<template>` with
+  text; `data-state` for CSS; `exp-load` and `exp-error` events; requests batched, aborted on change and disconnect.
+- **`<exp-richtext>`**: stored rich text as safe HTML (`toHtml()`), in the light DOM or a shadow root, with your link
+  resolver.
+- **`<exp-image>`**: an image alias with srcset, sizes, alt fallback and lazy loading; unsafe addresses never render.
+- **Any page**: no framework, no DOM touched on import, a prefix per site, works with linkedom or happy-dom.
+
+## Compatibility
+
+| | Supported | Tested in CI |
+|---|---|---|
+| Node.js (tests, server rendering with linkedom) | 20, 22, 24 | yes |
+| Browsers | current Chrome, Edge, Firefox, Safari | no (standard custom elements) |
+| Peers | `@exponentialcms/client`, `query`, `richtext` 1.x | yes |
+| Exponential | 6.0 and later, GraphQL API on, CORS for your origin | contract test |
+| Module formats | ESM and CommonJS, typed | yes |
+
+## Documentation
+
+Start at **[docs/README.md](docs/README.md)** (reading paths for beginners, front-end developers, operations and
+maintainers). Highlights: [getting started](docs/getting-started.md), [configuration](docs/configuration.md),
+[`<exp-node>` in depth](docs/elements.md), [rich text](docs/richtext.md), [images](docs/images.md),
+[styling](docs/styling.md), [server rendering](docs/rendering-ssr-ssg-edge.md), [security](docs/security.md),
+[API reference](docs/api-reference.md), and [8 runnable examples](examples/README.md).
+
+## Development
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm test && npm run build && npm run docs:check && npm run examples
+```
 
 ## License
 
