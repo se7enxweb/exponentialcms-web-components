@@ -89,4 +89,3 @@ Both bubble, so one listener on `document` sees every element. `exp-load` fires 
   response cache. For pages with heavy traffic, render on a server or cache in front ([performance.md](performance.md)).
 - No batching between elements: ten `<exp-node>` elements are ten requests.
 - Values are text: links, images and rich text go through `exp-load` and the other elements.
-- No hydration of server-rendered output ([rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md)).

@@ -12,5 +12,6 @@ npm run build && npm run examples -- 04
 - `xml` wins over the attribute; setting `document` uses a tree you parsed yourself.
 - With `shadow`, the content goes into an open shadow root, once and for good: removing the attribute later does not
   move it back.
-- Malformed XML throws `XmlParseError` from the setter (or from `connectedCallback`); there is no `exp-error` for
-  rich text. Parse it yourself in a `try` and set `document` when the XML may be broken.
+- Malformed XML never throws: the element renders nothing, sets `data-state="error"` and dispatches `exp-error`
+  (bubbling, composed) with the `XmlParseError` in `detail.error`. The next valid `xml` or `document` renders again
+  and removes `data-state`.

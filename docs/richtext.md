@@ -35,7 +35,7 @@ while connected. It sets `innerHTML` (of itself, or of its shadow root) to `toHt
 |---|---|---|
 | Page CSS applies | yes | no; style inside the shadow root |
 | Search engines, reader mode | see the text | depends on the crawler |
-| Server rendering | yes | no (no declarative shadow DOM output) |
+| Server rendering | yes | yes, with `declarativeShadowDom: true` on the server (a `<template shadowrootmode>` child) |
 | Switching back | | not possible: once created, the shadow root stays the target |
 
 ## Links into the site
@@ -56,23 +56,21 @@ defineExponentialElements({
 
 ## Broken input
 
-`parseRichText()` throws `XmlParseError` for XML that is not well-formed. `<exp-richtext>` does not catch it: the
-setter (or `connectedCallback`) throws, and nothing is rendered. There is no `exp-error` for rich text. When the XML
-may be broken, parse it yourself:
+`parseRichText()` throws `XmlParseError` for XML that is not well-formed. `<exp-richtext>` catches it: it renders
+nothing (no part of the old content stays), sets `data-state="error"`, and dispatches `exp-error` (bubbling and
+composed, so it also leaves a shadow root) with the `XmlParseError` in `detail.error`. The setter never throws. The
+next valid `xml` or `document` renders again and removes `data-state`.
 
 ```ts
-import { parseRichText, XmlParseError } from '@exponentialcms/richtext';
-import type { ExpRichTextElement } from '@exponentialcms/web-components';
+import type { ExpErrorDetail } from '@exponentialcms/web-components';
 
-function showRichText(element: ExpRichTextElement, xml: string | null): void {
-  try {
-    element.document = parseRichText(xml);
-  } catch (error) {
-    if (!(error instanceof XmlParseError)) throw error;
-    element.document = null;
-    element.textContent = 'This text cannot be shown.';
+document.addEventListener('exp-error', (event) => {
+  const target = event.target as HTMLElement;
+  if (target.localName === 'exp-richtext') {
+    target.textContent = 'This text cannot be shown.';
+    console.warn((event as CustomEvent<ExpErrorDetail>).detail.error);
   }
-}
+});
 ```
 
 ## Properties before upgrade

@@ -1,6 +1,6 @@
 # Errors and retries
 
-**What this is.** Every way the elements can fail, how each shows up (`data-state`, `exp-error`, a thrown error), and
+**What this is.** Every way the elements can fail, how each shows up (`data-state`, `exp-error`), and
 where retries happen. **When to use it.** Writing error handling, or reading a failure.
 
 Quick example:
@@ -25,7 +25,7 @@ document.addEventListener('exp-error', (event) => {
 | none or two of `node-id`/`url-alias`/`remote-id` | `<exp-node>` | `error`, `exp-error` with `TypeError`; nothing sent |
 | `node-id` not 1 to 2147483647 | `<exp-node>` | `error`, `TypeError`; nothing sent |
 | `fields` with unbalanced braces, a comment, a block string or an operation | `<exp-node>` | `error`, `TypeError` from `checkSelection()`; nothing sent |
-| malformed rich text XML | `<exp-richtext>` | `XmlParseError` thrown from the setter or `connectedCallback`; nothing rendered |
+| malformed rich text XML | `<exp-richtext>` | `data-state="error"`, `exp-error` with the `XmlParseError`; nothing rendered, nothing thrown |
 | an alias not asked for, an unsafe image URL | `<exp-image>` | nothing rendered; no error |
 | invalid `prefix` | `defineExponentialElements()` | `TypeError` thrown |
 | no custom elements in the window | `defineExponentialElements()` | `TypeError` thrown: "pass options.window" |

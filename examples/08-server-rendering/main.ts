@@ -31,8 +31,28 @@ show(html);
 assert.match(html, /<h1 data-exp-field="name">Ten minutes of mobility<\/h1>/);
 assert.match(html, /<p>Move <strong>every<\/strong> day.<\/p>/);
 assert.match(html, /<img [^>]*src="\/img\/stretch.jpg"/);
-// the template stays in the page next to the filled copy: a browser that defines the elements again appends a second
-// copy (it does not know the server's), so send server-rendered <exp-node> content only to pages that do not define
-// the elements again, or drop the server's copy before they do (docs/rendering-ssr-ssg-edge.md)
-assert.match(html, /<template>/);
 assert.equal(html.match(/Ten minutes of mobility<\/h1>/g)?.length, 1);
+// what the browser needs to take the result over: the copy between exp-rendered comments, and the data-exp-* attributes
+assert.match(html, /<!--exp-rendered-->/);
+assert.match(html, /data-exp-key=/);
+
+// the browser: the same HTML, the elements defined again. <exp-node> takes the server's copy over: no request, no
+// second copy, an exp-load with hydrated: true.
+const requestsBefore = site.requests.length;
+const browser = makeDom(html);
+let hydrated: boolean | undefined;
+browser.document.addEventListener('exp-load', (event) => {
+  hydrated = (event as CustomEvent<{ hydrated?: boolean }>).detail.hydrated;
+});
+defineExponentialElements({ client: createClient({ url: 'https://www.example.com', fetch: site.fetch }), window: browser.window });
+await settle();
+assert.equal(site.requests.length, requestsBefore);
+assert.equal(browser.document.toString().match(/Ten minutes of mobility<\/h1>/g)?.length, 1);
+assert.equal(hydrated, true);
+assert.equal((browser.document.querySelector('exp-node') as ExpNodeElement).node?.['name'], 'Ten minutes of mobility');
+
+// declarative shadow DOM: with declarativeShadowDom, <exp-richtext shadow> is serialized as a shadowrootmode template
+const shadowPage = makeDom('<!doctype html><html><body><exp-richtext shadow></exp-richtext></body></html>');
+defineExponentialElements({ client: createClient({ url: 'https://www.example.com', fetch: site.fetch }), window: shadowPage.window, declarativeShadowDom: true });
+(shadowPage.document.querySelector('exp-richtext') as ExpRichTextElement).xml = '<section><paragraph>In the shadow</paragraph></section>';
+assert.match(shadowPage.document.toString(), /<template shadowrootmode="open"><p>In the shadow<\/p><\/template>/);

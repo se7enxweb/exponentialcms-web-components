@@ -77,6 +77,7 @@ interface DefineOptions {
     prefix?: string;
     resolveLink?: RenderOptions['resolveLink'];
     window?: WindowLike;
+    declarativeShadowDom?: boolean;
 }
 ```
 
@@ -86,6 +87,7 @@ interface DefineOptions {
 | `prefix?` | `string` |  | The prefix of the element names (default exp: exp-node, exp-richtext, exp-image). |
 | `resolveLink?` | `RenderOptions['resolveLink']` |  | The address of a link into the site in rich text (url_id, node_id, object_id). |
 | `window?` | `WindowLike` |  | The window (default: globalThis). |
+| `declarativeShadowDom?` | `boolean` |  | Render `<exp-richtext shadow>` as declarative shadow DOM (a `<template shadowrootmode="open">` child) instead of attaching a shadow root: for server rendering, where an attached shadow root is not serialized. A browser turns the template into the element's shadow root when it parses the page, and the element keeps using that root. Default false. |
 
 **Example**
 
@@ -105,7 +107,8 @@ const options: DefineOptions = {
 *interface*, from `src/elements.ts`
 
 The `detail` of an `exp-error` event: the error of the request (usually an `ExponentialError`, or a `TypeError`
-for invalid attributes or `fields`).
+for invalid attributes or `fields`) of an `<exp-node>`, or the `XmlParseError` of malformed rich text of an
+`<exp-richtext>`.
 
 ```ts declaration
 interface ExpErrorDetail {
@@ -168,6 +171,7 @@ read it) and the answer's cache tags.
 interface ExpLoadDetail {
     node: Record<string, unknown> | null;
     cacheTags: string[];
+    hydrated?: boolean;
 }
 ```
 
@@ -175,6 +179,7 @@ interface ExpLoadDetail {
 |---|---|---|---|
 | `node` | `Record<string, unknown> \| null` |  |  |
 | `cacheTags` | `string[]` |  |  |
+| `hydrated?` | `boolean` |  | True when the element took over content rendered on the server instead of asking the site again. |
 
 **Example**
 

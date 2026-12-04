@@ -69,6 +69,13 @@ export interface DefineOptions {
   resolveLink?: RenderOptions['resolveLink'];
   /** The window (default: globalThis). */
   window?: WindowLike;
+  /**
+   * Render `<exp-richtext shadow>` as declarative shadow DOM (a `<template shadowrootmode="open">` child) instead of
+   * attaching a shadow root: for server rendering, where an attached shadow root is not serialized. A browser turns the
+   * template into the element's shadow root when it parses the page, and the element keeps using that root.
+   * Default false.
+   */
+  declarativeShadowDom?: boolean;
 }
 
 /**
@@ -100,11 +107,14 @@ export const NODE_SELECTION = 'id name url remoteId classIdentifier';
 export interface ExpLoadDetail {
   node: Record<string, unknown> | null;
   cacheTags: string[];
+  /** True when the element took over content rendered on the server instead of asking the site again. */
+  hydrated?: boolean;
 }
 
 /**
  * The `detail` of an `exp-error` event: the error of the request (usually an `ExponentialError`, or a `TypeError`
- * for invalid attributes or `fields`).
+ * for invalid attributes or `fields`) of an `<exp-node>`, or the `XmlParseError` of malformed rich text of an
+ * `<exp-richtext>`.
  *
  * @example
  * ```ts
@@ -179,6 +189,15 @@ export interface ExpImageElement extends HTMLElement {
 
 const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
+/** The comments around the copy an `<exp-node>` rendered, so a browser can find a server's copy and take it over. */
+const RENDERED_START = 'exp-rendered';
+const RENDERED_END = '/exp-rendered';
+
+/** The attributes an `<exp-node>` writes after a load, for the browser to take the server's result over. */
+const HYDRATION_KEY = 'data-exp-key';
+const HYDRATION_NODE = 'data-exp-node';
+const HYDRATION_TAGS = 'data-exp-cache-tags';
+
 /** Marks the element classes of this package (shared across copies of it), so a second define is recognized. */
 const ELEMENT_KIND = Symbol.for('exponentialcms.web-components.kind');
 
@@ -240,6 +259,7 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
     #sequence = 0;
     #scheduled = false;
     #rendered: Node[] = [];
+    #hydrationChecked = false;
 
     get node(): Record<string, unknown> | null {
       return this.#node;
@@ -266,8 +286,44 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
     }
 
     reload(): void {
+      // an explicit reload always asks the site, also right after a server render was taken over
+      this.#hydrationChecked = true;
       this.#abort();
       this.#schedule();
+    }
+
+    /** The attributes that decide the answer, as one string: a server's result is taken over only when they match. */
+    #key(): string {
+      return JSON.stringify(['node-id', 'url-alias', 'remote-id', 'language', 'fields'].map((name) => this.getAttribute(name)));
+    }
+
+    /**
+     * Takes over what a server rendered (the copy between the exp-rendered comments, the node and the cache tags of
+     * the data-exp-* attributes) when it was rendered for the same attributes. False: load from the site.
+     */
+    #adopt(): boolean {
+      const state = this.getAttribute('data-state');
+      if ((state !== 'loaded' && state !== 'missing') || this.getAttribute(HYDRATION_KEY) !== this.#key()) return false;
+      let node: Record<string, unknown> | null;
+      let tags: string[];
+      try {
+        const parsedNode: unknown = JSON.parse(this.getAttribute(HYDRATION_NODE) ?? 'null');
+        const parsedTags: unknown = JSON.parse(this.getAttribute(HYDRATION_TAGS) ?? '[]');
+        if ((parsedNode !== null && (typeof parsedNode !== 'object' || Array.isArray(parsedNode))) || !Array.isArray(parsedTags)) return false;
+        node = parsedNode as Record<string, unknown> | null;
+        tags = parsedTags.filter((tag): tag is string => typeof tag === 'string');
+      } catch {
+        return false;
+      }
+      const children = Array.from(this.childNodes);
+      const start = children.findIndex((child) => child.nodeType === 8 && child.nodeValue === RENDERED_START);
+      const end = children.findIndex((child, index) => index > start && child.nodeType === 8 && child.nodeValue === RENDERED_END);
+      if ((state === 'loaded') !== (start >= 0 && end > start)) return false;
+      this.#rendered = start >= 0 ? children.slice(start, end + 1) : [];
+      this.#node = node;
+      this.#cacheTags = tags;
+      this.dispatchEvent(new EventClass<ExpLoadDetail>('exp-load', { detail: { node, cacheTags: tags, hydrated: true }, bubbles: true }));
+      return true;
     }
 
     #abort(): void {
@@ -301,6 +357,10 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
     }
 
     async #load(): Promise<void> {
+      if (!this.#hydrationChecked) {
+        this.#hydrationChecked = true;
+        if (this.#adopt()) return;
+      }
       this.#abort();
       const own = new AbortController();
       this.#controller = own;
@@ -317,6 +377,9 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
         this.#node = result.data.node ?? null;
         this.#cacheTags = result.cacheTags;
         this.#render();
+        this.setAttribute(HYDRATION_KEY, this.#key());
+        this.setAttribute(HYDRATION_NODE, JSON.stringify(this.#node));
+        this.setAttribute(HYDRATION_TAGS, JSON.stringify(this.#cacheTags));
         this.setAttribute('data-state', this.#node ? 'loaded' : 'missing');
         this.dispatchEvent(new EventClass<ExpLoadDetail>('exp-load', { detail: { node: this.#node, cacheTags: this.#cacheTags }, bubbles: true }));
       } catch (error) {
@@ -326,6 +389,7 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
         this.#node = null;
         this.#cacheTags = [];
         this.#render();
+        for (const name of [HYDRATION_KEY, HYDRATION_NODE, HYDRATION_TAGS]) this.removeAttribute(name);
         this.setAttribute('data-state', 'error');
         this.dispatchEvent(new EventClass<ExpErrorDetail>('exp-error', { detail: { error }, bubbles: true }));
       }
@@ -340,6 +404,9 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
       if (!template || !this.#node) return;
       const fragment = template.content.cloneNode(true) as DocumentFragment;
       fillFields(fragment, this.#node);
+      const doc = this.ownerDocument;
+      fragment.insertBefore(doc.createComment(RENDERED_START), fragment.firstChild);
+      fragment.appendChild(doc.createComment(RENDERED_END));
       this.#rendered = Array.from(fragment.childNodes);
       this.appendChild(fragment);
     }
@@ -347,23 +414,47 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
 
   // The state of <exp-richtext> and <exp-image> lives outside the instances (not in #private fields): a setter can
   // run while an element is upgraded, before the fields of its class exist (DOM emulations re-apply properties then).
-  const texts = new WeakMap<HTMLElement, { xml: string | null; document: RichTextDocument | null; root: ShadowRoot | null }>();
+  const texts = new WeakMap<HTMLElement, { xml: string | null; document: RichTextDocument | null; root: ShadowRoot | null; set: boolean }>();
   const textOf = (element: HTMLElement) => {
     let state = texts.get(element);
-    if (!state) texts.set(element, (state = { xml: null, document: null, root: null }));
+    if (!state) texts.set(element, (state = { xml: null, document: null, root: null, set: false }));
     return state;
   };
   const renderText = (element: HTMLElement): void => {
     if (!element.isConnected) return;
     const state = textOf(element);
-    // once there is a shadow root, it stays the place of the content
+    // nothing given yet (no xml or document property, no xml attribute): leave what is there, such as a server's
+    // rendering, until the page sets the content
+    if (!state.set && !element.hasAttribute('xml')) return;
+    let html: string;
+    let failed = false;
+    try {
+      // toHtml() escapes every text and attribute and keeps safe links only: its output is safe as HTML
+      html = toHtml(state.document ?? parseRichText(state.xml ?? element.getAttribute('xml')), render);
+    } catch (error) {
+      // malformed XML: nothing of the old content stays next to the error, and the page hears of it
+      html = '';
+      failed = true;
+      element.setAttribute('data-state', 'error');
+      element.dispatchEvent(new EventClass<ExpErrorDetail>('exp-error', { detail: { error }, bubbles: true, composed: true }));
+    }
+    if (!failed) element.removeAttribute('data-state');
+    if (element.hasAttribute('shadow') && options.declarativeShadowDom) {
+      // server rendering: a template the browser's parser turns into the shadow root
+      const template = element.ownerDocument.createElement('template');
+      template.setAttribute('shadowrootmode', 'open');
+      template.innerHTML = html;
+      element.innerHTML = '';
+      element.appendChild(template);
+      return;
+    }
+    // once there is a shadow root, it stays the place of the content; a declarative one of the server is used as it is
     if (!state.root && element.hasAttribute('shadow')) {
       state.root = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
       element.innerHTML = '';
     }
     const target: Element | ShadowRoot = state.root ?? element;
-    // toHtml() escapes every text and attribute and keeps safe links only: its output is safe as HTML
-    target.innerHTML = toHtml(state.document ?? parseRichText(state.xml ?? element.getAttribute('xml')), render);
+    target.innerHTML = html;
   };
 
   class RichTextElement extends win.HTMLElement implements ExpRichTextElement {
@@ -379,6 +470,7 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
       const state = textOf(this);
       state.xml = value;
       state.document = null;
+      state.set = true;
       renderText(this);
     }
 
@@ -387,7 +479,9 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
     }
 
     set document(value: RichTextDocument | null) {
-      textOf(this).document = value;
+      const state = textOf(this);
+      state.document = value;
+      state.set = true;
       renderText(this);
     }
 

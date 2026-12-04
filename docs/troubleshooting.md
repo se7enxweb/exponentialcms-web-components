@@ -21,10 +21,10 @@ console.log(customElements.get('exp-node'), document.querySelector('exp-node')?.
 | a CORS error in the console | the site does not allow your origin | `AllowedOrigins[]` in the siteaccess's `rest.ini` |
 | `cacheTags` always `[]` | CORS does not expose `X-Exponential-Cache-Tags` | `ExposedHeaders[]` |
 | the template stays empty but `loaded` | `data-exp-field` path does not match (case, nesting) or the value is an object | log `element.node`; use a path to a string |
-| rich text shows nothing | the XML attribute was not escaped, or the XML is malformed (an `XmlParseError` in the console) | set the `xml` property from script; parse in a `try` |
+| rich text shows nothing | the XML attribute was not escaped, or the XML is malformed (`data-state="error"` and an `exp-error` with an `XmlParseError`) | set the `xml` property from script; listen to `exp-error` |
 | rich text links are plain text | no `resolveLink`, or it returned `undefined`, or an unsafe scheme | pass `resolveLink` |
 | `<exp-image>` is empty | `alias` not among the `variations` you asked for, or an unsafe URL | ask for the alias in the query |
-| two copies of the content after server rendering | the browser defined the elements again (no hydration) | see [rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md) |
+| the browser loads a server-rendered `<exp-node>` again | its attributes differ from those the server rendered for, or the HTML lost the `data-exp-*` attributes or `exp-rendered` comments (an HTML minifier that strips comments) | keep comments and attributes; see [rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md#hydration) |
 | `Error` "is defined already by another element class" | another library uses `exp-node` (or your prefix) | choose another `prefix` |
 | the second `defineExponentialElements()` uses the wrong site | a second call with the same prefix is a no-op | use another prefix for the second site |
 | `ExponentialRateLimitError` on busy pages | anonymous requests share a per-IP budget | fewer elements, server rendering, a public read key |

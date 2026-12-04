@@ -25,12 +25,12 @@ links and the other two elements for rich text and images.
 **Why is `exp-load` fired when nothing was found?** Missing is not a failure: `node` is `null` and `data-state` is
 `missing`.
 
-**Does it work with server rendering?** Yes, with a DOM library such as linkedom, but there is no hydration. See
-[rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md).
+**Does it work with server rendering?** Yes, with a DOM library such as linkedom, and the browser takes the server's
+result over without a second request or copy. See [rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md).
 
-**Does it support declarative shadow DOM?** No: shadow-root content is not serialized.
+**Does it support declarative shadow DOM?** Yes: pass `declarativeShadowDom: true` on the server, and `<exp-richtext shadow>` writes a `<template shadowrootmode="open">`.
 
-**Why does malformed rich text throw instead of firing an event?** `<exp-richtext>` has no events; parse it yourself
-when the input may be broken ([richtext.md](richtext.md)).
+**What happens with malformed rich text?** Nothing is rendered, `data-state` becomes `error`, and `exp-error` carries
+the `XmlParseError` ([richtext.md](richtext.md#broken-input)).
 
 **Which licence?** `(GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT)`, at your choice.

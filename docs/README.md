@@ -33,7 +33,7 @@ Quick example:
 | [authentication.md](authentication.md) | which client a page may hold |
 | [errors-and-retries.md](errors-and-retries.md) | every failure and how it shows |
 | [caching.md](caching.md) | what is cached, cache tags, a page-level cache |
-| [rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md) | server rendering, static builds, no hydration |
+| [rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md) | server rendering, static builds, hydration, declarative shadow DOM |
 | [i18n.md](i18n.md) | languages and siteaccesses |
 | [testing.md](testing.md) | linkedom, the mock site, stand-in clients |
 | [security.md](security.md) | what the package does, what you must do |

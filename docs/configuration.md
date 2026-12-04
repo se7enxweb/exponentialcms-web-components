@@ -15,6 +15,7 @@ defineExponentialElements({
   prefix: 'exp',                                                                 // element names
   resolveLink: (link) => (link.nodeId ? `/node/${link.nodeId}` : undefined),    // rich text links
   window: globalThis as never,                                                   // another DOM
+  declarativeShadowDom: false,                                                   // true on a server only
 });
 ```
 
@@ -25,6 +26,7 @@ defineExponentialElements({
 | `client` | `QueryClient` (an object with `execute()`) | (required) | The client of every `<exp-node>` of this prefix. Anonymous in a browser. |
 | `prefix` | `string` | `exp` | The element names are `<prefix>-node`, `<prefix>-richtext`, `<prefix>-image`. Lower-case letters and digits, starting with a letter, dashes between words (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`); anything else throws `TypeError`. |
 | `resolveLink` | `(link) => string \| undefined` | none | The address of a link into the site in rich text (`url_id`, `node_id`, `object_id`). `undefined` renders the link's text without a link. |
+| `declarativeShadowDom` | `boolean` | `false` | Server rendering: `<exp-richtext shadow>` writes its content as a `<template shadowrootmode="open">` child instead of attaching a shadow root, so it is serialized. Leave it off in the browser. |
 | `window` | `WindowLike` | `globalThis` | A window with `customElements`, `HTMLElement` and optionally `CustomEvent` (linkedom, happy-dom, an iframe's window). Without `customElements` or `HTMLElement`: `TypeError`. |
 
 Returns `{ node, richtext, image }`, the three names. Calling it again with a prefix already defined by this package
@@ -42,6 +44,7 @@ is a no-op (the first client stays). A name defined by another class throws `Err
 | `language` | Exponential locale (`ger-DE`) | the siteaccess's | the translation to read; empty means the default |
 | `fields` | GraphQL selection | none | added after `NODE_SELECTION`; checked by `checkSelection()` (balanced braces, no comments, no block strings, no operation) |
 | `data-state` | set by the element | | `loading`, `loaded`, `missing`, `error` |
+| `data-exp-key`, `data-exp-node`, `data-exp-cache-tags` | set by the element after a load | | the attributes the result was loaded for, the node and its cache tags as JSON: what a browser needs to take a server's result over ([rendering-ssr-ssg-edge.md](rendering-ssr-ssg-edge.md#hydration)) |
 
 Exactly one of `node-id`, `url-alias` and `remote-id`. Changing any observed attribute (`node-id`, `url-alias`,
 `remote-id`, `language`, `fields`) aborts the request on its way and schedules a new one; several changes in one task
@@ -63,7 +66,7 @@ are one request.
 
 | Event | `detail` | Bubbles | When |
 |---|---|---|---|
-| `exp-load` | `{ node, cacheTags }` (`ExpLoadDetail`) | yes | an answer arrived (`node` may be `null`) |
+| `exp-load` | `{ node, cacheTags, hydrated? }` (`ExpLoadDetail`) | yes | an answer arrived (`node` may be `null`); `hydrated: true` when a server's result was taken over instead |
 | `exp-error` | `{ error }` (`ExpErrorDetail`) | yes | the request failed, or the attributes or `fields` are invalid |
 
 ## `<exp-richtext>`
@@ -73,7 +76,15 @@ are one request.
 | `xml` (attribute) | string | none | stored rich text; used when the property is not set |
 | `xml` (property) | `string \| null` | the attribute | wins over the attribute; setting it clears `document` |
 | `document` (property) | `RichTextDocument \| null` | `null` | a parsed tree; wins over `xml` |
-| `shadow` (attribute) | boolean attribute | absent | render into an open shadow root (once created, it stays) |
+| `shadow` (attribute) | boolean attribute | absent | render into an open shadow root (once created, it stays; an existing declarative one is used); with `declarativeShadowDom`, a `<template shadowrootmode="open">` child instead |
+| `data-state` | set by the element | | `error` while the XML is malformed; removed by the next valid content |
+
+| Event | `detail` | Bubbles | Composed | When |
+|---|---|---|---|---|
+| `exp-error` | `{ error }` (`ExpErrorDetail`), an `XmlParseError` | yes | yes | the XML is not well-formed; nothing is rendered |
+
+Until `xml` or `document` is set (or an `xml` attribute is present), the element leaves its content as it is, for
+example a server's rendering.
 
 ## `<exp-image>`
 

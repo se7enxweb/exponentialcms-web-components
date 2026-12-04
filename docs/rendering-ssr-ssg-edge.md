@@ -1,7 +1,7 @@
 # Server rendering, static builds and the edge
 
-**What this is.** Where the elements can run besides the browser, what the output looks like there, and the one big
-limit: no hydration. **When to use it.** Rendering pages with the elements ahead of time or per request.
+**What this is.** Where the elements can run besides the browser, what the output looks like there, and how the
+browser takes a server's result over (hydration). **When to use it.** Rendering pages with the elements ahead of time or per request.
 
 Quick example (Node, with linkedom):
 
@@ -28,29 +28,45 @@ defineExponentialElements({ client: createClient({ url: 'https://www.example.com
 
 ## What the HTML contains
 
-- `<exp-node>`: the `<template>` (unchanged) followed by the filled copy, and `data-state`.
-- `<exp-richtext>`: the HTML of `toHtml()` in the light DOM. With `shadow`, the content is in a shadow root, which
-  serializes to nothing: the package writes no declarative shadow DOM (`<template shadowrootmode>`).
+- `<exp-node>`: the `<template>` (unchanged), then the filled copy between `<!--exp-rendered-->` and
+  `<!--/exp-rendered-->`, and the attributes `data-state`, `data-exp-key` (the attributes the result was loaded for),
+  `data-exp-node` (the node as JSON) and `data-exp-cache-tags` (its cache tags as JSON).
+- `<exp-richtext>`: the HTML of `toHtml()` in the light DOM. With `shadow`, pass `declarativeShadowDom: true` to
+  `defineExponentialElements()` on the server: the content is then written as a `<template shadowrootmode="open">`
+  child (declarative shadow DOM), which browsers turn into the element's shadow root while parsing. Without the
+  option, the server attaches a shadow root, which serializes to nothing.
 - `<exp-image>`: the `<img>`.
 
-## No hydration
-
-The elements do not take over server-rendered output. If the browser loads the module and calls
-`defineExponentialElements()` on a page whose `<exp-node>` was filled on the server, the element loads again and
-appends a **second** filled copy (it removes only the copies it appended itself). Choose one:
-
-| Approach | How |
-|---|---|
-| server only | do not load the module in the page; the HTML is final |
-| browser only | serve the elements unfilled; they load in the browser |
-| both | before `defineExponentialElements()`, remove what follows each `<template>` of a server-filled `<exp-node>` |
-
 ```ts
-for (const element of Array.from(document.querySelectorAll('exp-node[data-state]'))) {
-  const template = element.querySelector(':scope > template');
-  while (template?.nextSibling) template.nextSibling.remove();
-}
+import { parseHTML } from 'linkedom';
+import { createClient } from '@exponentialcms/client';
+import { defineExponentialElements, type WindowLike } from '@exponentialcms/web-components';
+
+const page = parseHTML('<!doctype html><html><body><exp-richtext shadow></exp-richtext></body></html>');
+defineExponentialElements({
+  client: createClient({ url: 'https://www.example.com' }),
+  window: page.window as unknown as WindowLike,
+  declarativeShadowDom: true, // server only: the browser keeps the default
+});
 ```
+
+## Hydration
+
+When the browser defines the elements on a page whose `<exp-node>` was filled on the server, each element takes the
+server's result over instead of asking the site again:
+
+| The element finds | It does |
+|---|---|
+| `data-state` `loaded` or `missing`, a `data-exp-key` equal to its current attributes, readable `data-exp-node` and `data-exp-cache-tags`, and (for `loaded`) the `exp-rendered` comments | takes the copy over: no request, no second copy; `node` and `cacheTags` are filled; `exp-load` with `hydrated: true` |
+| anything else (no server result, other attributes, a damaged attribute) | loads from the site as usual |
+
+Later changes behave as always: a changed attribute or `reload()` loads again and replaces the server's copy (it is
+the element's own copy now). An `<exp-richtext>` whose content was set on the server keeps that content until the
+page sets `xml` or `document` (or it has an `xml` attribute); with declarative shadow DOM it renders into the shadow
+root the browser made from the template.
+
+The `data-exp-node` attribute holds the node as the visitor's request read it, the same data the copy shows. Do not
+put fields into `fields` that the page should not carry.
 
 ## Waiting for elements on a server
 

@@ -286,3 +286,94 @@ test('<exp-richtext> keeps rendering into its shadow root once it has one', () =
   assert.equal(el.shadowRoot?.innerHTML, '<p>two</p>');
   assert.equal(el.innerHTML, '');
 });
+
+test('malformed rich text renders nothing and dispatches exp-error instead of throwing', () => {
+  const { window, document } = dom();
+  defineExponentialElements({ client: manualClient().client, window });
+  const element = document.createElement('exp-richtext') as ExpRichTextElement;
+  document.body.appendChild(element);
+  const errors: unknown[] = [];
+  document.addEventListener('exp-error', (event) => errors.push((event as CustomEvent<{ error: unknown }>).detail.error));
+  element.xml = '<section><paragraph>Good</paragraph></section>';
+  assert.match(element.innerHTML, /Good/);
+  assert.doesNotThrow(() => {
+    element.xml = '<section><paragraph>broken';
+  });
+  assert.equal(element.innerHTML, '');
+  assert.equal(element.getAttribute('data-state'), 'error');
+  assert.equal(errors.length, 1);
+  assert.equal((errors[0] as Error).name, 'XmlParseError');
+  element.xml = '<section><paragraph>Fixed</paragraph></section>';
+  assert.match(element.innerHTML, /Fixed/);
+  assert.equal(element.hasAttribute('data-state'), false);
+});
+
+test('a server-rendered <exp-node> is taken over in the browser without a request or a second copy', async () => {
+  // the server
+  const server = dom();
+  const { client, calls } = manualClient();
+  defineExponentialElements({ client, window: server.window });
+  server.document.body.innerHTML = '<exp-node node-id="58"><template><h1 data-exp-field="name"></h1></template></exp-node>';
+  await tick();
+  calls[0]?.resolve({ node: { id: 58, name: 'About us' } }, ['ez-all', 'c58']);
+  await tick();
+  const html = server.document.body.innerHTML;
+  assert.equal(html.match(/About us<\/h1>/g)?.length, 1);
+
+  // the browser: the same HTML, the elements defined again
+  const browser = dom();
+  const second = manualClient();
+  browser.document.body.innerHTML = html;
+  const loads: { hydrated?: boolean; cacheTags: string[] }[] = [];
+  browser.document.addEventListener('exp-load', (event) => loads.push((event as CustomEvent).detail));
+  defineExponentialElements({ client: second.client, window: browser.window });
+  await tick();
+  const element = browser.document.querySelector('exp-node') as ExpNodeElement;
+  assert.equal(second.calls.length, 0, 'no request');
+  assert.equal(browser.document.body.innerHTML.match(/About us<\/h1>/g)?.length, 1, 'one copy');
+  assert.equal(element.node?.['name'], 'About us');
+  assert.deepEqual(element.cacheTags, ['ez-all', 'c58']);
+  assert.equal(loads[0]?.hydrated, true);
+
+  // a change of the attributes loads again and replaces the server's copy
+  element.setAttribute('node-id', '60');
+  await tick();
+  assert.equal(second.calls.length, 1);
+  second.calls[0]?.resolve({ node: { id: 60, name: 'Contact' } });
+  await tick();
+  assert.equal(browser.document.body.innerHTML.includes('About us'), false);
+  assert.equal(browser.document.body.innerHTML.match(/Contact<\/h1>/g)?.length, 1);
+});
+
+test('a server copy rendered for other attributes is not taken over', async () => {
+  const browser = dom();
+  const { client, calls } = manualClient();
+  browser.document.body.innerHTML =
+    '<exp-node node-id="60" data-state="loaded" data-exp-key=\'["58",null,null,null,null]\' data-exp-node=\'{"id":58,"name":"About us"}\' data-exp-cache-tags="[]"><template><h1 data-exp-field="name"></h1></template><!--exp-rendered--><h1 data-exp-field="name">About us</h1><!--/exp-rendered--></exp-node>';
+  defineExponentialElements({ client, window: browser.window });
+  await tick();
+  assert.equal(calls.length, 1);
+});
+
+test('declarativeShadowDom renders <exp-richtext shadow> as a shadowrootmode template, and the element keeps an existing shadow root', () => {
+  const server = dom();
+  defineExponentialElements({ client: manualClient().client, window: server.window, declarativeShadowDom: true });
+  const element = server.document.createElement('exp-richtext') as ExpRichTextElement;
+  element.setAttribute('shadow', '');
+  server.document.body.appendChild(element);
+  element.xml = '<section><paragraph>Shadowed</paragraph></section>';
+  assert.match(server.document.body.innerHTML, /<template shadowrootmode="open"><p>Shadowed<\/p><\/template>/);
+
+  // a browser that parsed the template has a shadow root already: the element renders into it
+  const browser = dom();
+  defineExponentialElements({ client: manualClient().client, window: browser.window });
+  const host = browser.document.createElement('exp-richtext') as ExpRichTextElement;
+  host.setAttribute('shadow', '');
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = '<p>Shadowed</p>';
+  browser.document.body.appendChild(host);
+  assert.equal(host.shadowRoot, root, 'the existing root is kept');
+  assert.equal(root.innerHTML, '<p>Shadowed</p>', 'nothing set yet: the server content stays');
+  host.xml = '<section><paragraph>Updated</paragraph></section>';
+  assert.equal(root.innerHTML, '<p>Updated</p>');
+});

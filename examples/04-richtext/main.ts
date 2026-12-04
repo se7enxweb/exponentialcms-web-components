@@ -49,3 +49,15 @@ d2.body.appendChild(early);
 early.xml = '<section><paragraph>early</paragraph></section>';
 defineExponentialElements({ client: createClient({ url: 'https://www.example.com', fetch: mockSite().fetch }), window: w2 });
 assert.equal(early.innerHTML, '<p>early</p>');
+
+// 6. malformed XML: nothing is rendered, data-state="error", and an exp-error event carries the XmlParseError
+const broken = document.createElement('exp-richtext') as ExpRichTextElement;
+document.body.appendChild(broken);
+let reported: unknown;
+broken.addEventListener('exp-error', (event) => {
+  reported = (event as CustomEvent<{ error: unknown }>).detail.error;
+});
+broken.xml = '<section><paragraph>not closed';
+assert.equal(broken.innerHTML, '');
+assert.equal(broken.getAttribute('data-state'), 'error');
+assert.equal((reported as Error | undefined)?.name, 'XmlParseError');

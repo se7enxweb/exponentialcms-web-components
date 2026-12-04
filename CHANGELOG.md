@@ -2,6 +2,13 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: `<exp-richtext>` no longer throws on malformed XML: it renders nothing, sets `data-state="error"` and
+  dispatches a bubbling, composed `exp-error` with the `XmlParseError`.
+- Added: hydration: `<exp-node>` marks its copy with `exp-rendered` comments and writes `data-exp-key`,
+  `data-exp-node` and `data-exp-cache-tags`; a browser that defines the elements on server-rendered HTML takes the
+  result over (no request, no second copy, `exp-load` with `hydrated: true`) unless the attributes changed.
+- Added: `declarativeShadowDom` option: on a server, `<exp-richtext shadow>` writes a `<template shadowrootmode="open">`;
+  in the browser the element renders into an existing declarative shadow root.
 - Updated: documentation: a guide per topic, deep dives on each element and on styling, an API reference generated
   from TSDoc with an example for every export, and 8 runnable examples; CI type-checks every code block and runs the
   examples.
