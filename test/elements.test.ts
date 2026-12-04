@@ -1,0 +1,211 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+import type { ClientResult, RequestOptions } from '@exponentialcms/client';
+import { defineExponentialElements, fillFields, valueAt, type ExpImageElement, type ExpNodeElement, type ExpRichTextElement, type QueryClient, type WindowLike } from '../src/index.js';
+
+interface Call {
+  document: string;
+  variables: Record<string, unknown> | undefined;
+  signal: AbortSignal | undefined;
+  resolve: (data: unknown, tags?: string[]) => void;
+  reject: (error: unknown) => void;
+}
+
+function manualClient() {
+  const calls: Call[] = [];
+  const client = {
+    execute: <TData>(document: string, variables?: Record<string, unknown>, options?: RequestOptions) =>
+      new Promise<ClientResult<TData>>((resolve, reject) => {
+        calls.push({
+          document,
+          variables,
+          signal: options?.signal,
+          resolve: (data, tags = ['ez-all']) => resolve({ data: data as TData, cacheTags: tags } as ClientResult<TData>),
+          reject,
+        });
+      }),
+  } as QueryClient;
+  return { client, calls };
+}
+
+function dom() {
+  const { window, document } = parseHTML('<!doctype html><html><body></body></html>');
+  return { window: window as unknown as WindowLike & Window, document: document as unknown as Document };
+}
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test('fillFields sets text only, from own properties by dot paths', () => {
+  const { document } = dom();
+  const div = document.createElement('div');
+  div.innerHTML = '<h2 data-exp-field="name">old</h2><p data-exp-field="owner.name"></p><i data-exp-field="list"></i><b data-exp-field="constructor"></b><s data-exp-field="n"></s>';
+  fillFields(div, { name: '<img src=x onerror=alert(1)>', owner: { name: 'Ann' }, list: [1], n: 3 });
+  assert.equal(div.querySelector('h2')?.textContent, '<img src=x onerror=alert(1)>');
+  assert.equal(div.querySelector('img'), null, 'markup in a value stays text');
+  assert.equal(div.querySelector('p')?.textContent, 'Ann');
+  assert.equal(div.querySelector('i')?.textContent, '', 'an object is not text');
+  assert.equal(div.querySelector('b')?.textContent, '', 'inherited properties are not read');
+  assert.equal(div.querySelector('s')?.textContent, '3');
+  assert.equal(valueAt({ a: { b: 1 } }, 'a..b'), undefined);
+});
+
+test('<exp-node> loads by url-alias, fills its template and reports exp-load', async () => {
+  const { window, document } = dom();
+  const { client, calls } = manualClient();
+  const names = defineExponentialElements({ client, window });
+  assert.deepEqual(names, { node: 'exp-node', richtext: 'exp-richtext', image: 'exp-image' });
+  const el = document.createElement('exp-node') as ExpNodeElement;
+  el.setAttribute('url-alias', 'about');
+  el.setAttribute('language', 'eng-GB');
+  el.setAttribute('fields', 'owner { name }');
+  el.innerHTML = '<template><h2 data-exp-field="name"></h2><p data-exp-field="owner.name"></p></template>';
+  const loads: unknown[] = [];
+  el.addEventListener('exp-load', (e) => loads.push((e as CustomEvent).detail));
+  document.body.appendChild(el);
+  await tick();
+  assert.equal(calls.length, 1, 'the attributes set before connecting are one request');
+  assert.match(calls[0]?.document ?? '', /node\(urlAlias: \$nodeUrlAlias, language: \$nodeLanguage\) \{ id name url remoteId classIdentifier owner \{ name \} \}/);
+  assert.deepEqual(calls[0]?.variables, { nodeUrlAlias: 'about', nodeLanguage: 'eng-GB' });
+  assert.equal(el.getAttribute('data-state'), 'loading');
+  calls[0]?.resolve({ node: { id: 5, name: 'About <b>us</b>', owner: { name: 'Ann' } } }, ['ez-all', 'c5']);
+  await tick();
+  assert.equal(el.querySelector('h2')?.textContent, 'About <b>us</b>');
+  assert.equal(el.querySelector('b'), null);
+  assert.equal(el.querySelector('p')?.textContent, 'Ann');
+  assert.equal(el.getAttribute('data-state'), 'loaded');
+  assert.deepEqual(loads, [{ node: { id: 5, name: 'About <b>us</b>', owner: { name: 'Ann' } }, cacheTags: ['ez-all', 'c5'] }]);
+  assert.deepEqual(el.cacheTags, ['ez-all', 'c5']);
+
+  el.reload();
+  await tick();
+  calls[1]?.resolve({ node: { id: 5, name: 'Again' } });
+  await tick();
+  assert.equal(el.querySelectorAll('h2').length, 1, 'the earlier rendering is replaced');
+  assert.equal(el.querySelector('h2')?.textContent, 'Again');
+});
+
+test('<exp-node> aborts on attribute change and on disconnect, and ignores late answers', async () => {
+  const { window, document } = dom();
+  const { client, calls } = manualClient();
+  defineExponentialElements({ client, window });
+  const el = document.createElement('exp-node') as ExpNodeElement;
+  el.setAttribute('node-id', '2');
+  el.innerHTML = '<template><span data-exp-field="name"></span></template>';
+  document.body.appendChild(el);
+  await tick();
+  assert.deepEqual(calls[0]?.variables, { nodeId: 2 });
+  el.setAttribute('node-id', '3');
+  assert.equal(calls[0]?.signal?.aborted, true, 'a new attribute aborts the request on its way');
+  await tick();
+  assert.deepEqual(calls[1]?.variables, { nodeId: 3 });
+  calls[0]?.resolve({ node: { name: 'two' } });
+  await tick();
+  assert.equal(el.querySelector('span'), null, 'the stale answer renders nothing');
+  el.remove();
+  assert.equal(calls[1]?.signal?.aborted, true, 'leaving the page aborts');
+  calls[1]?.resolve({ node: { name: 'three' } });
+  await tick();
+  assert.equal(el.querySelector('span'), null);
+});
+
+test('<exp-node> reports bad attributes and failures as exp-error', async () => {
+  const { window, document } = dom();
+  const { client, calls } = manualClient();
+  defineExponentialElements({ client, window });
+  const errors: string[] = [];
+  const make = (attrs: Record<string, string>) => {
+    const el = document.createElement('exp-node');
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    el.addEventListener('exp-error', (e) => errors.push(String((e as CustomEvent<{ error: unknown }>).detail.error)));
+    document.body.appendChild(el);
+    return el;
+  };
+  make({});
+  make({ 'node-id': '2', 'url-alias': 'x' });
+  make({ 'node-id': '2; drop' });
+  make({ 'node-id': '2', fields: 'name } } mutation { x' });
+  make({ 'node-id': '2', fields: 'name # comment' });
+  await tick();
+  assert.equal(calls.length, 0, 'nothing is sent for bad attributes');
+  assert.equal(errors.length, 5);
+  assert.match(errors[0] ?? '', /exactly one of/);
+  assert.match(errors[2] ?? '', /node-id is a number/);
+  assert.match(errors[3] ?? '', /unbalanced braces/);
+  const failing = make({ 'remote-id': 'abc' });
+  await tick();
+  assert.deepEqual(calls[0]?.variables, { nodeRemoteId: 'abc' });
+  calls[0]?.reject(new Error('network down'));
+  await tick();
+  assert.match(errors[5] ?? '', /network down/);
+  assert.equal(failing.getAttribute('data-state'), 'error');
+  const missing = make({ 'url-alias': '' });
+  await tick();
+  calls[1]?.resolve({ node: null });
+  await tick();
+  assert.equal(missing.getAttribute('data-state'), 'missing');
+});
+
+test('<exp-richtext> renders escaped HTML from a property or an attribute', async () => {
+  const { window, document } = dom();
+  defineExponentialElements({ client: manualClient().client, window, resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined) });
+  const el = document.createElement('exp-richtext') as ExpRichTextElement;
+  document.body.appendChild(el);
+  el.xml = '<section><paragraph>a &lt;script&gt;x&lt;/script&gt; <link href="javascript:alert(1)">bad</link> <link node_id="7">in</link></paragraph></section>';
+  assert.equal(el.querySelector('script'), null);
+  assert.doesNotMatch(el.innerHTML, /javascript:/);
+  assert.equal(el.querySelector('a')?.getAttribute('href'), '/node/7');
+  assert.match(el.textContent ?? '', /<script>x<\/script>/);
+  el.document = { type: 'document', children: [{ type: 'heading', level: 2, children: [{ type: 'text', value: 'T' }] }] };
+  assert.equal(el.innerHTML, '<h2>T</h2>');
+  const fromAttribute = document.createElement('exp-richtext');
+  fromAttribute.setAttribute('xml', '<section><paragraph>attr</paragraph></section>');
+  document.body.appendChild(fromAttribute);
+  assert.equal(fromAttribute.innerHTML, '<p>attr</p>');
+  const shadowed = document.createElement('exp-richtext') as ExpRichTextElement;
+  shadowed.setAttribute('shadow', '');
+  document.body.appendChild(shadowed);
+  shadowed.xml = '<section><paragraph>inside</paragraph></section>';
+  assert.equal(shadowed.shadowRoot?.innerHTML, '<p>inside</p>');
+  assert.equal(shadowed.innerHTML, '', 'the light DOM stays empty');
+});
+
+test('<exp-image> renders a safe <img>, nothing for an unsafe alias', () => {
+  const { window, document } = dom();
+  defineExponentialElements({ client: manualClient().client, window });
+  const el = document.createElement('exp-image') as ExpImageElement;
+  el.setAttribute('alias', 'large');
+  el.setAttribute('srcset-aliases', 'small, large evil');
+  el.setAttribute('sizes', '100vw');
+  document.body.appendChild(el);
+  el.image = {
+    alt: 'A cat',
+    variations: [
+      { alias: 'small', url: '/var/small.jpg', width: 480, height: 320 },
+      { alias: 'large', url: 'https://cdn.example.com/large.jpg', width: 1200, height: 800 },
+      { alias: 'evil', url: 'javascript:alert(1)', width: 1, height: 1 },
+    ],
+  };
+  const img = el.querySelector('img');
+  assert.equal(img?.getAttribute('src'), 'https://cdn.example.com/large.jpg');
+  assert.equal(img?.getAttribute('alt'), 'A cat');
+  assert.equal(img?.getAttribute('width'), '1200');
+  assert.equal(img?.getAttribute('srcset'), '/var/small.jpg 480w, https://cdn.example.com/large.jpg 1200w');
+  assert.equal(img?.getAttribute('sizes'), '100vw');
+  assert.equal(img?.getAttribute('loading'), 'lazy');
+  el.setAttribute('alias', 'evil');
+  assert.equal(el.querySelector('img'), null);
+  el.setAttribute('alias', 'small');
+  assert.equal(el.querySelectorAll('img').length, 1);
+});
+
+test('defining twice is harmless; a bad prefix is refused; a prefix renames the elements', () => {
+  const { window } = dom();
+  const { client } = manualClient();
+  defineExponentialElements({ client, window });
+  assert.doesNotThrow(() => defineExponentialElements({ client, window }));
+  assert.throws(() => defineExponentialElements({ client, window, prefix: 'Bad prefix' }), /prefix/);
+  assert.deepEqual(defineExponentialElements({ client, window, prefix: 'my-site' }), { node: 'my-site-node', richtext: 'my-site-richtext', image: 'my-site-image' });
+  assert.ok(window.customElements.get('my-site-node'));
+  assert.throws(() => defineExponentialElements({ client, window: {} as WindowLike }), /No custom elements/);
+});

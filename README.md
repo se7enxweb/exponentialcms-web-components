@@ -1,0 +1,79 @@
+# @exponentialcms/web-components
+
+Framework-free custom elements for the [Exponential CMS](https://github.com/se7enxweb/exponential): `<exp-node>`
+loads a node and fills a template of yours with its text, `<exp-richtext>` renders rich text safely, and `<exp-image>`
+renders an image alias with a srcset. Works in any page, any framework or none. TypeScript, ESM and CommonJS, no
+runtime dependencies.
+
+> Status: 1.0.0, not published yet. Peers: `@exponentialcms/client`, `@exponentialcms/query`, `@exponentialcms/richtext`.
+
+```sh
+npm install @exponentialcms/client @exponentialcms/query @exponentialcms/richtext @exponentialcms/web-components
+```
+
+## Quick start
+
+```html
+<exp-node url-alias="about" fields="... on ng_article { intro { xml } }">
+  <template>
+    <h1 data-exp-field="name"></h1>
+    <p>Type: <span data-exp-field="classIdentifier"></span></p>
+  </template>
+</exp-node>
+
+<exp-image alias="i1200" srcset-aliases="i480 i1200" sizes="100vw"></exp-image>
+<exp-richtext></exp-richtext>
+
+<script type="module">
+  import { createClient } from '@exponentialcms/client';
+  import { defineExponentialElements } from '@exponentialcms/web-components';
+
+  defineExponentialElements({
+    client: createClient({ url: 'https://www.example.com' }),
+    resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined),
+  });
+
+  document.querySelector('exp-node').addEventListener('exp-load', (event) => {
+    document.querySelector('exp-richtext').xml = event.detail.node?.intro?.xml ?? null;
+  });
+</script>
+```
+
+## Elements
+
+| Element | Attributes | Properties | Events |
+|---|---|---|---|
+| `<exp-node>` | exactly one of `node-id`, `url-alias` (`""` is the root), `remote-id`; `language`; `fields` (more fields, checked) | `node`, `cacheTags`, `reload()` | `exp-load` (`detail: { node, cacheTags }`), `exp-error` (`detail: { error }`) |
+| `<exp-richtext>` | `xml`, `shadow` (render into an open shadow root) | `xml`, `document` | |
+| `<exp-image>` | `alias`, `srcset-aliases` (space or comma separated), `sizes`, `alt`, `loading` | `image` | |
+
+`<exp-node>` always asks for `id name url remoteId classIdentifier` (`NODE_SELECTION`). It clones its first `<template>`
+child, sets the text of every element with `data-exp-field="<path>"` (dot paths: `owner.name`) and appends the result;
+a later answer replaces it. Its `data-state` attribute is `loading`, `loaded`, `missing` or `error`, for your CSS.
+
+## API
+
+| Export | What it does |
+|---|---|
+| `defineExponentialElements({ client, prefix?, resolveLink?, window? })` | registers the three elements (a name taken already is left alone) and returns their names |
+| `fillFields(root, data)` | the template filling of `<exp-node>`: `textContent` of every `[data-exp-field]` |
+| `valueAt(data, path)` | the value at a dot path (own properties only) |
+| `NODE_SELECTION` | the fields every `<exp-node>` asks for |
+
+## Security
+
+- Values of `<exp-node>` become `textContent`, never HTML: markup in a field stays text. Only strings, numbers and
+  booleans are written; inherited properties are never read.
+- The attributes become GraphQL variables; `fields` is checked with `checkSelection()` (balanced braces, no comments,
+  no operation of its own) before anything is sent.
+- `<exp-richtext>` sets `innerHTML` to the output of `toHtml()`, which escapes every text and attribute and keeps links
+  with a safe scheme only.
+- `<exp-image>` uses `imageAttributes()`: a `javascript:` or `data:` address renders nothing.
+- A changed attribute or a removed element aborts the request on its way; a late answer is dropped.
+- The elements run in the browser: give them an anonymous client. An API key in a page is public.
+
+More in [docs/guide.md](docs/guide.md).
+
+## License
+
+GNU General Public License v2.0 or (at your option) any later version. Copyright (C) Exponential Foundation and 7x.
