@@ -1,5 +1,7 @@
 # @exponentialcms/web-components
 
+[![CI](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml)
+
 Framework-free custom elements for the [Exponential CMS](https://github.com/se7enxweb/exponential): `<exp-node>`
 loads a node and fills a template of yours with its text, `<exp-richtext>` renders rich text safely, and `<exp-image>`
 renders an image alias with a srcset. Works in any page, any framework or none. TypeScript, ESM and CommonJS, no
