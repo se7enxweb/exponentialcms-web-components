@@ -1,6 +1,6 @@
 # @exponentialcms/web-components
 
-[![CI](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE)
+[![CI](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
 
 Framework-free custom elements for the [Exponential CMS](https://github.com/se7enxweb/exponential): `<exp-node>`
 loads a node and fills a template of yours with its text, `<exp-richtext>` renders rich text safely, and `<exp-image>`
@@ -8,6 +8,8 @@ renders an image alias with a srcset. Works in any page, any framework or none. 
 runtime dependencies.
 
 > Status: 1.0.0, not published yet. Peers: `@exponentialcms/client`, `@exponentialcms/query`, `@exponentialcms/richtext`.
+
+> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
 
 ```sh
 npm install @exponentialcms/client @exponentialcms/query @exponentialcms/richtext @exponentialcms/web-components
