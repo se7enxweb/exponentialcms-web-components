@@ -1,21 +1,50 @@
 # @exponentialcms/web-components
 
-[![CI](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml) [![License: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later](https://img.shields.io/badge/license-MIT%20OR%20LGPL--2.1--or--later%20OR%20GPL--2.0--or--later-blue)](LICENSING.md) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
+[![CI](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-web-components/actions/workflows/live.yml) [![License: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later](https://img.shields.io/badge/license-MIT%20OR%20LGPL--2.1--or--later%20OR%20GPL--2.0--or--later-blue)](LICENSING.md)
 
-Framework-free custom elements for the [Exponential CMS](https://github.com/se7enxweb/exponential): `<exp-node>`
-loads a node and fills a template of yours with its text, `<exp-richtext>` renders rich text safely, and `<exp-image>`
-renders an image alias with a srcset. Works in any page, any framework or none. TypeScript, ESM and CommonJS, no
-runtime dependencies.
+Framework-free custom elements for the [Exponential CMS](https://github.com/se7enxweb/exponential), for anyone who
+wants content of an Exponential site in a page without a framework (or inside any framework): `<exp-node>` loads a
+node and fills a template of yours with its text, `<exp-richtext>` renders rich text safely, and `<exp-image>` renders
+an image alias with a srcset. TypeScript, ESM and CommonJS, no runtime dependencies.
 
-> Status: 1.0.0, not published yet. Peers: `@exponentialcms/client`, `@exponentialcms/query`, `@exponentialcms/richtext`.
+## Install
 
-> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
-
-```sh
-npm install @exponentialcms/client @exponentialcms/query @exponentialcms/richtext @exponentialcms/web-components
+```bash
+npm i @exponentialcms/web-components @exponentialcms/client @exponentialcms/query @exponentialcms/richtext
 ```
 
+> Not on npm yet: until the first release, install from GitHub instead:
+> `npm i github:se7enxweb/exponentialcms-web-components github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-query github:se7enxweb/exponentialcms-richtext`.
+
+Peer dependencies: `@exponentialcms/client` ^1.0.0, `@exponentialcms/query` ^1.0.0, `@exponentialcms/richtext`
+^1.0.0. Exponential 6.0 or later with the GraphQL API switched on and CORS open for your origin. More:
+[docs/installation.md](docs/installation.md).
+
+New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md)
+runs Exponential 6 in a container and puts a typed query on a page.
+
 ## Quick start
+
+Register the elements once, in your page's script:
+
+```ts
+import { createClient } from '@exponentialcms/client';
+import { defineExponentialElements, type ExpRichTextElement } from '@exponentialcms/web-components';
+
+defineExponentialElements({
+  client: createClient({ url: 'https://www.example.com' }),
+  resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined),
+  headingOffset: 1,
+});
+
+document.querySelector('exp-node')?.addEventListener('exp-load', (event) => {
+  const node = (event as CustomEvent<{ node: { intro?: { xml: string | null } } | null }>).detail.node;
+  const body = document.querySelector('exp-richtext') as ExpRichTextElement | null;
+  if (body) body.xml = node?.intro?.xml ?? null;
+});
+```
+
+and use them in the markup:
 
 ```html
 <exp-node url-alias="about" fields="... on ng_article { intro { xml } }">
@@ -43,7 +72,7 @@ npm install @exponentialcms/client @exponentialcms/query @exponentialcms/richtex
 </script>
 ```
 
-## Elements
+### Elements
 
 | Element | Attributes | Properties | Events |
 |---|---|---|---|
@@ -57,17 +86,73 @@ a later answer replaces it, and an error removes it. Its `data-state` attribute 
 `error`, for your CSS. Properties (`xml`, `document`, `image`) set before `defineExponentialElements()` ran are picked
 up when the element is upgraded.
 
-## API
+## Features
+
+- **`<exp-node>`**: a node by id, URL alias or remote id, in a language, with extra fields; fills your `<template>` with
+  text; `data-state` for CSS; `exp-load` and `exp-error` events; requests batched, aborted on change and disconnect.
+- **`<exp-richtext>`**: stored rich text as safe HTML (`toHtml()`), in the light DOM or a shadow root, with your link
+  resolver, embed and custom tag renderers and a heading offset.
+- **`<exp-image>`**: an image alias with srcset, sizes, alt fallback and lazy loading; unsafe addresses never render.
+- **Any page**: no framework, no DOM touched on import, a prefix per site, works with linkedom or happy-dom.
+
+### Rich text and images
+
+`<exp-richtext>` and `<exp-image>` are this package's form of the `RichText` and `ExpImage` components of the
+framework packages (`@exponentialcms/react`, `solid`, `qwik`; `richText()` and `expImage()` in `@exponentialcms/lit`):
+the same rich text model and the same image attributes, as custom elements. They work inside any framework's markup.
+
+## API reference
+
+Every export with its signature and an example: [docs/api-reference.md](docs/api-reference.md) (generated from the
+TSDoc of the source by `npm run docs:api`).
 
 | Export | What it does |
 |---|---|
-| `defineExponentialElements({ client, prefix?, resolveLink?, window? })` | registers the three elements and returns their names; a second call is a no-op, a name taken by another element class throws |
+| `defineExponentialElements({ client, prefix?, resolveLink?, renderEmbed?, renderCustom?, headingOffset?, window?, declarativeShadowDom? })` | registers the three elements and returns their names; a second call is a no-op, a name taken by another element class throws |
 | `fillFields(root, data)` | the template filling of `<exp-node>`: `textContent` of every `[data-exp-field]` |
 | `valueAt(data, path)` | the value at a dot path (own properties only) |
 | `NODE_SELECTION` | the fields every `<exp-node>` asks for |
 
+## Configuration
+
+The options of `defineExponentialElements()`; more in [docs/configuration.md](docs/configuration.md). The elements
+take their per-element settings as attributes (see Elements above).
+
+| Option | Type | Default |
+|---|---|---|
+| `client` | `QueryClient` (an anonymous `ExponentialClient` in the browser) | (required) |
+| `prefix` | `string` (lower-case letters and digits) | `exp` |
+| `resolveLink` | `(attributes: LinkAttributes) => string \| null \| undefined` | the stored `href` |
+| `renderEmbed` | `(attributes: EmbedAttributes, inline: boolean) => string \| null \| undefined` | embeds render nothing |
+| `renderCustom` | `(name, attributes, childrenHtml, inline) => string` | a `div` or `span` with `data-custom` |
+| `headingOffset` | `number` | `0` |
+| `window` | `WindowLike` | `globalThis` |
+| `declarativeShadowDom` | `boolean` | `false` |
+
+## Errors
+
+The package defines no error classes of its own.
+
+| Error | When | Where |
+|---|---|---|
+| `TypeError` | a bad `prefix`, no custom elements in the window, a name taken by another element class | thrown by `defineExponentialElements()` (nothing is defined then) |
+| bad attributes of `<exp-node>` (two ids, a `node-id` out of range, a `fields` that does not pass `checkSelection()`) | when the element runs | an `exp-error` event, `data-state="error"` |
+| client errors (`ExponentialError` subclasses) | the request failed | an `exp-error` event (`detail.error`) |
+| `XmlParseError` (of `@exponentialcms/richtext`) | `<exp-richtext>` got XML that does not parse | an `exp-error` event; the element renders nothing |
+
+## Runtime compatibility
+
+| Runtime | Supported | Tested in CI |
+|---|---|---|
+| Node.js 20, 22, 24 (tests, server rendering with linkedom) | yes | yes |
+| Browsers (current Chrome, Edge, Firefox, Safari) | yes | not tested in CI: standard custom elements; the tests run them in linkedom |
+| Exponential | 6.0 and later, GraphQL API on, CORS for your origin | a contract test and a daily live job |
+| Module formats | ESM and CommonJS, typed | yes |
+
 ## Security
 
+- **API keys**: the elements run in the browser. Give them an anonymous client; an API key in a page is public and
+  belongs on a server only.
 - Values of `<exp-node>` become `textContent`, never HTML: markup in a field stays text. Only strings, numbers and
   booleans are written; inherited properties are never read.
 - The attributes become GraphQL variables; `fields` is checked with `checkSelection()` (balanced braces, no comments,
@@ -78,28 +163,15 @@ up when the element is upgraded.
   with a safe scheme only.
 - `<exp-image>` uses `imageAttributes()`: a `javascript:` or `data:` address renders nothing.
 - A changed attribute or a removed element aborts the request on its way; a late answer is dropped.
-- The elements run in the browser: give them an anonymous client. An API key in a page is public.
 
 More in [docs/security.md](docs/security.md) and [docs/guide.md](docs/guide.md).
 
-## Features
+## Related packages
 
-- **`<exp-node>`**: a node by id, URL alias or remote id, in a language, with extra fields; fills your `<template>` with
-  text; `data-state` for CSS; `exp-load` and `exp-error` events; requests batched, aborted on change and disconnect.
-- **`<exp-richtext>`**: stored rich text as safe HTML (`toHtml()`), in the light DOM or a shadow root, with your link
-  resolver.
-- **`<exp-image>`**: an image alias with srcset, sizes, alt fallback and lazy loading; unsafe addresses never render.
-- **Any page**: no framework, no DOM touched on import, a prefix per site, works with linkedom or happy-dom.
-
-## Compatibility
-
-| | Supported | Tested in CI |
-|---|---|---|
-| Node.js (tests, server rendering with linkedom) | 20, 22, 24 | yes |
-| Browsers | current Chrome, Edge, Firefox, Safari | no (standard custom elements) |
-| Peers | `@exponentialcms/client`, `query`, `richtext` 1.x | yes |
-| Exponential | 6.0 and later, GraphQL API on, CORS for your origin | contract test |
-| Module formats | ESM and CommonJS, typed | yes |
+- [@exponentialcms/client](https://github.com/se7enxweb/exponentialcms-client): the GraphQL client of `<exp-node>`, `imageAttributes()`.
+- [@exponentialcms/query](https://github.com/se7enxweb/exponentialcms-query): the request batching and `checkSelection()`.
+- [@exponentialcms/richtext](https://github.com/se7enxweb/exponentialcms-richtext): the rich text parser and `toHtml()`.
+- [@exponentialcms/lit](https://github.com/se7enxweb/exponentialcms-lit): the same with Lit templates and a query controller.
 
 ## Documentation
 
@@ -109,7 +181,12 @@ maintainers). Highlights: [getting started](docs/getting-started.md), [configura
 [styling](docs/styling.md), [server rendering](docs/rendering-ssr-ssg-edge.md), [security](docs/security.md),
 [API reference](docs/api-reference.md), and [8 runnable examples](examples/README.md).
 
-## Development
+Exponential itself: [doc.exponential.earth](https://doc.exponential.earth/) and
+[github.com/se7enxweb/exponential](https://github.com/se7enxweb/exponential).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The checks CI runs:
 
 ```bash
 npm ci
