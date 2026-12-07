@@ -33,4 +33,4 @@ result over without a second request or copy. See [rendering-ssr-ssg-edge.md](re
 **What happens with malformed rich text?** Nothing is rendered, `data-state` becomes `error`, and `exp-error` carries
 the `XmlParseError` ([richtext.md](richtext.md#broken-input)).
 
-**Which licence?** `(GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT)`, at your choice.
+**Which licence?** `MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later`, at your choice.
