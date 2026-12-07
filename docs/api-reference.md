@@ -76,6 +76,9 @@ interface DefineOptions {
     client: QueryClient;
     prefix?: string;
     resolveLink?: RenderOptions['resolveLink'];
+    renderEmbed?: RenderOptions['renderEmbed'];
+    renderCustom?: RenderOptions['renderCustom'];
+    headingOffset?: number;
     window?: WindowLike;
     declarativeShadowDom?: boolean;
 }
@@ -86,6 +89,9 @@ interface DefineOptions {
 | `client` | `QueryClient` |  | The client of the <exp-node> elements: anonymous in the browser (an API key in a page is public). |
 | `prefix?` | `string` |  | The prefix of the element names (default exp: exp-node, exp-richtext, exp-image). |
 | `resolveLink?` | `RenderOptions['resolveLink']` |  | The address of a link into the site in rich text (url_id, node_id, object_id). |
+| `renderEmbed?` | `RenderOptions['renderEmbed']` |  | The HTML of an embedded object in rich text (an image, a video); default: embeds render nothing. Inserted as it is: escape what you put in it (`escapeHtml()` of `@exponentialcms/richtext`). |
+| `renderCustom?` | `RenderOptions['renderCustom']` |  | The HTML of a custom tag in rich text (its content comes already rendered and escaped); inserted as it is. |
+| `headingOffset?` | `number` |  | Added to every heading level of rich text (the page has its own h1); default 0. |
 | `window?` | `WindowLike` |  | The window (default: globalThis). |
 | `declarativeShadowDom?` | `boolean` |  | Render `<exp-richtext shadow>` as declarative shadow DOM (a `<template shadowrootmode="open">` child) instead of attaching a shadow root: for server rendering, where an attached shadow root is not serialized. A browser turns the template into the element's shadow root when it parses the page, and the element keeps using that root. Default false. |
 
@@ -99,6 +105,8 @@ const options: DefineOptions = {
   client: createClient({ url: 'https://www.example.com', siteaccess: 'site' }),
   prefix: 'shop',                                                        // shop-node, shop-richtext, shop-image
   resolveLink: (link) => (link.nodeId ? `/node/${link.nodeId}` : undefined),
+  renderEmbed: (embed) => (embed.objectId ? `<exp-embed object-id="${embed.objectId}"></exp-embed>` : ''),
+  headingOffset: 1,
 };
 ```
 

@@ -57,6 +57,8 @@ export interface WindowLike {
  *   client: createClient({ url: 'https://www.example.com', siteaccess: 'site' }),
  *   prefix: 'shop',                                                        // shop-node, shop-richtext, shop-image
  *   resolveLink: (link) => (link.nodeId ? `/node/${link.nodeId}` : undefined),
+ *   renderEmbed: (embed) => (embed.objectId ? `<exp-embed object-id="${embed.objectId}"></exp-embed>` : ''),
+ *   headingOffset: 1,
  * };
  * ```
  */
@@ -67,6 +69,15 @@ export interface DefineOptions {
   prefix?: string;
   /** The address of a link into the site in rich text (url_id, node_id, object_id). */
   resolveLink?: RenderOptions['resolveLink'];
+  /**
+   * The HTML of an embedded object in rich text (an image, a video); default: embeds render nothing. Inserted as it
+   * is: escape what you put in it (`escapeHtml()` of `@exponentialcms/richtext`).
+   */
+  renderEmbed?: RenderOptions['renderEmbed'];
+  /** The HTML of a custom tag in rich text (its content comes already rendered and escaped); inserted as it is. */
+  renderCustom?: RenderOptions['renderCustom'];
+  /** Added to every heading level of rich text (the page has its own h1); default 0. */
+  headingOffset?: number;
   /** The window (default: globalThis). */
   window?: WindowLike;
   /**
@@ -246,7 +257,11 @@ export function defineExponentialElements(options: DefineOptions): { node: strin
   }
   const names = { node: `${prefix}-node`, richtext: `${prefix}-richtext`, image: `${prefix}-image` };
   const EventClass = win.CustomEvent ?? globalThis.CustomEvent;
-  const render: RenderOptions = options.resolveLink ? { resolveLink: options.resolveLink } : {};
+  const render: RenderOptions = {};
+  if (options.resolveLink) render.resolveLink = options.resolveLink;
+  if (options.renderEmbed) render.renderEmbed = options.renderEmbed;
+  if (options.renderCustom) render.renderCustom = options.renderCustom;
+  if (options.headingOffset !== undefined) render.headingOffset = options.headingOffset;
 
   class NodeElement extends win.HTMLElement implements ExpNodeElement {
     static get observedAttributes(): string[] {

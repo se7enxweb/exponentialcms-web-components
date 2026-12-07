@@ -377,3 +377,22 @@ test('declarativeShadowDom renders <exp-richtext shadow> as a shadowrootmode tem
   host.xml = '<section><paragraph>Updated</paragraph></section>';
   assert.equal(root.innerHTML, '<p>Updated</p>');
 });
+
+test('<exp-richtext> renders embeds, custom tags and heading levels through the options of defineExponentialElements', () => {
+  const { window, document } = dom();
+  defineExponentialElements({
+    client: manualClient().client,
+    window,
+    prefix: 'emb',
+    renderEmbed: (e, inline) => `<figure data-id="${String(e.objectId)}" data-inline="${String(inline)}"></figure>`,
+    renderCustom: (name, _attributes, children) => `<aside data-tag="${name}">${children}</aside>`,
+    headingOffset: 1,
+  });
+  const el = document.createElement('emb-richtext') as ExpRichTextElement;
+  document.body.appendChild(el);
+  el.xml = '<section><section><header>T</header><paragraph><embed object_id="5" /></paragraph><paragraph><custom name="factbox">f &lt;b&gt;</custom></paragraph></section></section>';
+  assert.equal(el.querySelector('h2')?.textContent, 'T');
+  assert.equal(el.querySelector('figure')?.getAttribute('data-id'), '5');
+  assert.equal(el.querySelector('aside[data-tag="factbox"]')?.textContent, 'f <b>');
+  assert.equal(el.querySelector('b'), null, 'the content of a custom tag stays escaped');
+});
