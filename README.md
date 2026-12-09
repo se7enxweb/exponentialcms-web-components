@@ -13,9 +13,6 @@ an image alias with a srcset. TypeScript, ESM and CommonJS, no runtime dependenc
 npm i @exponentialcms/web-components @exponentialcms/client @exponentialcms/query @exponentialcms/richtext
 ```
 
-> Not on npm yet: until the first release, install from GitHub instead:
-> `npm i github:se7enxweb/exponentialcms-web-components github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-query github:se7enxweb/exponentialcms-richtext`.
-
 Peer dependencies: `@exponentialcms/client` ^1.0.0, `@exponentialcms/query` ^1.0.0, `@exponentialcms/richtext`
 ^1.0.0. Exponential 6.0 or later with the GraphQL API switched on and CORS open for your origin. More:
 [docs/installation.md](docs/installation.md).
