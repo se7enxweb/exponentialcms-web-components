@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/web-components",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Framework-free custom elements for the Exponential CMS: <exp-node> fills a template with the text of a node, <exp-richtext> renders rich text safely and <exp-image> renders an image alias.",
   "keywords": [
     "exponential",
